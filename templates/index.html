@@ -1,0 +1,334 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Affine Burn Price Dashboard</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            background: #0f172a;
+            color: #f8fafc;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: auto;
+        }
+
+        h1 {
+            margin-bottom: 5px;
+        }
+
+        .subtitle {
+            color: #94a3b8;
+            margin-bottom: 30px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 25px;
+            border-radius: 12px;
+        }
+
+        .card h3 {
+            color: #94a3b8;
+            font-size: 14px;
+        }
+
+        .value {
+            font-size: 25px;
+            font-weight: bold;
+            overflow-wrap: anywhere;
+        }
+
+        .chart-container {
+            background: #1e293b;
+            padding: 25px;
+            border-radius: 12px;
+            height: 500px;
+        }
+
+        .status {
+            color: #22c55e;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 650px) {
+            body {
+                padding: 15px;
+            }
+
+            .cards {
+                grid-template-columns: 1fr;
+            }
+
+            .chart-container {
+                height: 400px;
+                padding: 12px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Affine Burn Price Dashboard</h1>
+
+    <div class="subtitle">
+        Subnet 120 | Affine | EST / EDT
+    </div>
+
+    <div class="cards">
+
+        <div class="card">
+            <h3>Commitment Burn Price</h3>
+            <div class="value" id="commitment">
+                Loading...
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Miner Registration Cost</h3>
+            <div class="value" id="registration">
+                Loading...
+            </div>
+        </div>
+
+    </div>
+
+    <div class="chart-container">
+        <canvas id="burnChart"></canvas>
+    </div>
+
+    <div class="status" id="status">
+        Connecting...
+    </div>
+
+</div>
+
+<script>
+
+Chart.register(ChartDataLabels);
+
+const ctx = document
+    .getElementById("burnChart")
+    .getContext("2d");
+
+const chart = new Chart(ctx, {
+
+    type: "line",
+
+    data: {
+        labels: [],
+
+        datasets: [
+
+            {
+                label: "Commitment Burn",
+
+                data: [],
+
+                borderColor: "#38bdf8",
+                backgroundColor: "#38bdf8",
+
+                borderWidth: 2,
+                pointRadius: 3,
+
+                tension: 0.2
+            },
+
+            {
+                label: "Miner Registration Cost",
+
+                data: [],
+
+                borderColor: "#f97316",
+                backgroundColor: "#f97316",
+
+                borderWidth: 2,
+                pointRadius: 3,
+
+                tension: 0.2
+            }
+
+        ]
+    },
+
+    options: {
+
+        responsive: true,
+        maintainAspectRatio: false,
+
+        interaction: {
+            intersect: false,
+            mode: "index"
+        },
+
+        plugins: {
+
+            legend: {
+                labels: {
+                    color: "#f8fafc"
+                }
+            },
+
+            datalabels: {
+                display: function(context) {
+                    return context.dataIndex ===
+                        context.dataset.data.length - 1;
+                },
+
+                color: "#ffffff",
+
+                align: "top",
+
+                formatter: function(value) {
+                    return value.toFixed(9);
+                },
+
+                font: {
+                    size: 10
+                }
+            }
+
+        },
+
+        scales: {
+
+            x: {
+                ticks: {
+                    color: "#94a3b8",
+                    maxTicksLimit: 12
+                },
+
+                grid: {
+                    color: "#334155"
+                }
+            },
+
+            y: {
+                ticks: {
+                    color: "#94a3b8",
+
+                    callback: function(value) {
+                        return Number(value).toFixed(2);
+                    }
+                },
+
+                grid: {
+                    color: "#334155"
+                }
+            }
+
+        }
+
+    }
+
+});
+
+
+async function updateDashboard() {
+
+    try {
+
+        const response = await fetch("/api/burn-prices");
+
+        if (!response.ok) {
+            throw new Error("API request failed");
+        }
+
+        const result = await response.json();
+
+        const records = result.data;
+
+        if (records.length === 0) {
+            document.getElementById("status").textContent =
+                "Waiting for burn price data...";
+            return;
+        }
+
+        const latest = records[records.length - 1];
+
+        document.getElementById("commitment").textContent =
+            "τ" + latest.commitment_burn.toFixed(9);
+
+        document.getElementById("registration").textContent =
+            "τ" + latest.registration_cost.toFixed(9);
+
+        chart.data.labels = records.map(row => {
+
+            return new Date(row.timestamp).toLocaleString(
+                "en-US",
+                {
+                    timeZone: "America/New_York",
+                    month: "short",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit"
+                }
+            );
+
+        });
+
+        chart.data.datasets[0].data = records.map(
+            row => row.commitment_burn
+        );
+
+        chart.data.datasets[1].data = records.map(
+            row => row.registration_cost
+        );
+
+        chart.update();
+
+        document.getElementById("status").textContent =
+            "Last updated: " +
+            new Date().toLocaleTimeString("en-US", {
+                timeZone: "America/New_York",
+                timeZoneName: "short"
+            });
+
+    } catch (error) {
+
+        console.error(error);
+
+        document.getElementById("status").textContent =
+            "Unable to load burn price data.";
+
+    }
+
+}
+
+
+// Initial load
+updateDashboard();
+
+// Refresh every 60 seconds
+setInterval(updateDashboard, 60000);
+
+</script>
+
+</body>
+</html>
